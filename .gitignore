@@ -1,0 +1,11 @@
+node_modules/
+out/
+.remotion/
+dist/
+colab/
+ep01/
+ep02/audio/mix_raw.wav
+ep02/voice/voice.wav
+*.log
+*.mp4
+.DS_Store

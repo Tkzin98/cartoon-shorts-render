@@ -1,0 +1,147 @@
+name: Render Short 20x Parallel
+
+on:
+  workflow_dispatch:
+    inputs:
+      composition:
+        description: "Remotion Composition ID (ex: Ep02Short)"
+        required: true
+        default: "Ep02Short"
+        type: string
+      total_frames:
+        description: "Total frames of composition (ex: 1815)"
+        required: true
+        default: "1815"
+        type: string
+      workers:
+        description: "Number of parallel GitHub runners (max 20 on Free plan)"
+        required: true
+        default: "20"
+        type: string
+      audio_path:
+        description: "Path to audio mix inside repo (ex: ep02/audio/mix.wav)"
+        required: false
+        default: "ep02/audio/mix.wav"
+        type: string
+      output_name:
+        description: "Final MP4 filename"
+        required: true
+        default: "ep02_operacao_festa_surpresa.mp4"
+        type: string
+      crf:
+        description: "H.264 CRF quality (lower = sharper, default 16)"
+        required: false
+        default: "16"
+        type: string
+      image_format:
+        description: "Frame capture format (jpeg is ~2x faster than png)"
+        required: false
+        default: "jpeg"
+        type: choice
+        options:
+          - jpeg
+          - png
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.calc.outputs.matrix }}
+    steps:
+      - name: Calculate frame slices for N parallel workers
+        id: calc
+        run: |
+          node -e '
+            const total = Number(process.env.TOTAL_FRAMES);
+            const workers = Math.max(1, Math.min(20, Number(process.env.WORKERS)));
+            const chunks = [];
+            for (let i = 0; i < workers; i++) {
+              const start = Math.floor((i * total) / workers);
+              const end = Math.floor(((i + 1) * total) / workers) - 1;
+              if (start <= end) {
+                chunks.push({ id: i, pad: String(i).padStart(2, "0"), start, end });
+              }
+            }
+            const json = JSON.stringify(chunks);
+            console.log("Generated", chunks.length, "chunks:", json);
+            const fs = require("fs");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${json}\n`);
+          '
+        env:
+          TOTAL_FRAMES: ${{ inputs.total_frames }}
+          WORKERS: ${{ inputs.workers }}
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Render chunk ${{ matrix.chunk.pad }} (frames ${{ matrix.chunk.start }}..${{ matrix.chunk.end }})
+        run: node scripts/render-chunk.mjs
+        env:
+          COMPOSITION_ID: ${{ inputs.composition }}
+          START_FRAME: ${{ matrix.chunk.start }}
+          END_FRAME: ${{ matrix.chunk.end }}
+          OUTPUT_FILE: out/chunks/chunk_${{ matrix.chunk.pad }}.mp4
+          CRF: ${{ inputs.crf }}
+          IMAGE_FORMAT: ${{ inputs.image_format }}
+          REMOTION_GL: swangle
+
+      - name: Upload chunk ${{ matrix.chunk.pad }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk.pad }}
+          path: out/chunks/chunk_${{ matrix.chunk.pad }}.mp4
+          retention-days: 1
+
+  merge:
+    needs: [plan, render]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (for audio mix)
+        uses: actions/checkout@v4
+
+      - name: Download all rendered chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: out/chunks
+          merge-multiple: true
+
+      - name: Concatenate chunks + mux studio audio
+        run: |
+          ls -la out/chunks
+          find out/chunks -name "chunk_*.mp4" | sort | sed "s|^|file '$PWD/|;s|$|'|" > list.txt
+          cat list.txt
+          mkdir -p out/final
+          if [ -n "${{ inputs.audio_path }}" ] && [ -f "${{ inputs.audio_path }}" ]; then
+            ffmpeg -y -f concat -safe 0 -i list.txt -i "${{ inputs.audio_path }}" \
+              -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -movflags +faststart -shortest \
+              "out/final/${{ inputs.output_name }}"
+          else
+            ffmpeg -y -f concat -safe 0 -i list.txt -c:v copy -movflags +faststart \
+              "out/final/${{ inputs.output_name }}"
+          fi
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate -of default=noprint_wrappers=1 "out/final/${{ inputs.output_name }}"
+
+      - name: Upload Final Full HD MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-video
+          path: out/final/${{ inputs.output_name }}
+          retention-days: 7
