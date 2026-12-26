@@ -1,4 +1,6 @@
-// Episode 2 ("Operação Festa Surpresa") — Remotion 3D Composition (1080x1920, 30 fps, 60.5 s).
+// Episode 2 V3 ("Operação Festa Surpresa") — Remotion 3D Composition (1080x1920, 30 fps, 60.5 s).
+// Uses ONE persistent ThreeCanvas + Ep02World across all 18 beats (zero WebGL cut flashes, faster render)
+// layered cleanly beneath kinetic word-by-word captions, custom SVG Story HUD, and comic speed-lines!
 import React, { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { AbsoluteFill, continueRender, delayRender, useCurrentFrame } from "remotion";
@@ -12,7 +14,8 @@ import { LensBlur } from "../bridge/lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "../bridge/grade";
 import { Kit } from "../bridge/build";
 import { Ep02World } from "./world";
-import { TOTAL, FLASH_AT, SHOTS, layersAt, dofAt } from "./story";
+import { Ep02Overlays } from "./overlays";
+import { TOTAL, beatAt, dofAt } from "./story";
 
 export const EP02_FRAMES = TOTAL;
 
@@ -47,7 +50,7 @@ const useKit = () => {
   return kit;
 };
 
-const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
+const Inner: React.FC<{ kit: Kit }> = ({ kit }) => {
   const f = useCurrentFrame();
   const { camera, scene } = useThree();
   const world = useMemo(() => new Ep02World(kit), [kit]);
@@ -65,7 +68,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   useEffect(() => () => fx.ink.dispose(), [fx]);
 
   const cam = camera as THREE.PerspectiveCamera;
-  target.copy(world.update(id, f, cam, scene));
+  target.copy(world.update(f, cam, scene));
   noInkFallback(world.root);
 
   const d = dofAt(f);
@@ -74,7 +77,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   else fpt.copy(target);
   fx.lens.focus = Math.max(0.3, fpt.sub(cam.position).dot(fwd));
   fx.lens.cInf = d.cInf;
-  gradeFor(fx.grade, SHOTS[id - 1].light);
+  gradeFor(fx.grade, beatAt(f).light);
 
   return (
     <>
@@ -91,31 +94,22 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   );
 };
 
-const ShotView: React.FC<{ id: number; kit: Kit; alpha: number }> = ({ id, kit, alpha }) => (
-  <AbsoluteFill style={{ opacity: alpha }}>
-    <ThreeCanvas
-      width={1080}
-      height={1920}
-      shadows
-      gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
-      camera={{ fov: 44, near: 0.2, far: 1200 }}
-    >
-      <Inner id={id} kit={kit} />
-    </ThreeCanvas>
-  </AbsoluteFill>
-);
-
 export const Ep02Short: React.FC = () => {
   const f = useCurrentFrame();
   const kit = useKit();
   if (!kit) return null;
-  const flash = f >= FLASH_AT && f < FLASH_AT + 4 ? [0.85, 0.58, 0.30, 0.12][f - FLASH_AT] : 0;
   return (
     <AbsoluteFill style={{ background: "#dce8f4" }}>
-      {layersAt(f).map((l, i) => (
-        <ShotView key={i ? "over" : "base"} id={l.id} kit={kit} alpha={l.alpha} />
-      ))}
-      {flash > 0 && <AbsoluteFill style={{ background: "#ffffff", opacity: flash }} />}
+      <ThreeCanvas
+        width={1080}
+        height={1920}
+        shadows
+        gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
+        camera={{ fov: 44, near: 0.2, far: 1200 }}
+      >
+        <Inner kit={kit} />
+      </ThreeCanvas>
+      <Ep02Overlays f={f} />
     </AbsoluteFill>
   );
 };

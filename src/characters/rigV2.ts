@@ -63,13 +63,19 @@ export type RigPoseV2 = {
   lookX?: number;      // -1..+1 pupil gaze
   lookY?: number;      // -1..+1 pupil gaze
 
-  // Rich facial reactions
+  // Rich facial reactions & secondary physics (Rig V3 upgrades!)
   expr?: ExprV2;
   blink?: number;      // 0 = open, 1 = closed
   mouthOpen?: number;  // 0..1 speech/gasp modulation
-  sweat?: number;      // 0..1 sliding sweat drop
+  sweat?: number;      // 0..1 sliding sweat drop(s)
+  sweatPhase?: number; // continuous animation phase for flying sweat beads
   blush?: number;      // 0..1 warm cheek blush
   sparkle?: number;    // 0..1 reaction lines/sparkles
+  crouch?: number;     // 0..1 physical knee-bend hiding squat
+  hairSway?: number;   // deg inertial sway for Sister's ponytail & Mom's hair
+  capPop?: number;     // 0..1 Hero's red cap popping up on shock/jump
+  tintGreen?: number;  // 0..1 comical lime-green cringe tint (Dad's salty gulp!)
+  handRed?: "left" | "right"; // comical red hot-can burnt hand!
   light?: number;      // lighting angle (rad)
 };
 
@@ -442,6 +448,10 @@ function drawArticulatedLeg(
     if (!opts.boot) {
       p.ell(ax + s * 54, ay + 33, 21 * sc, 19 * sc, opts.soleCol, 5 * sc);
       p.poly(T([[ax - s * 2, ay + 15], [ax + s * 16, ay + 15], [ax + s * 7, ay + 30], [ax - s * 10, ay + 30]]), opts.accentCol, 3.5 * sc);
+      // Crisp sneaker shoelace accents
+      for (const ly of [5, 13]) {
+        p.stroke(T([[ax + s * 14, ay + ly], [ax + s * 28, ay + ly + 3]]), 3.6 * sc, WHITE);
+      }
     }
   });
   p.poly(upper, null, ol);
@@ -450,7 +460,7 @@ function drawArticulatedLeg(
   p.poly(T([[ax - s * 26, ay + 33], [ax + s * 64, ay + 33], [ax + s * 62, ay + 48], [ax - s * 24, ay + 48]]), opts.soleCol, ol);
 }
 
-/** Upgraded Super-Expressive Face V2 (glossy eyes + catchlights + gaze + smooth blink + 15 reactions + lip-sync!) */
+/** Upgraded Studio-Grade Face V3 (colored irises + thick upper lashes + starry idea eyes + flying sweat + lip-sync!) */
 function drawFaceV2(
   p: Pen,
   cx: number,
@@ -469,135 +479,152 @@ function drawFaceV2(
   const mouthOpen = Math.max(0, Math.min(1, pose.mouthOpen ?? 0));
   const blushAmt = Math.max(
     pose.blush ?? 0,
-    expr === "touched" ? 0.78 : expr === "laugh" ? 0.45 : expr === "warm" ? 0.3 : 0
+    expr === "touched" ? 0.85 : expr === "laugh" ? 0.52 : expr === "warm" ? 0.34 : 0.14
   );
-  const sweatAmt = Math.max(pose.sweat ?? 0, expr === "panic" ? 0.85 : expr === "cringe" ? 0.55 : 0);
+  const sweatAmt = Math.max(pose.sweat ?? 0, expr === "panic" ? 0.85 : expr === "cringe" ? 0.65 : 0);
+  const swPh = pose.sweatPhase ?? 0;
 
-  const fx = cx + 6.5 * u * facing;
-  const ex = (expr === "shock" || expr === "panic" ? 14.5 : 15) * u;
-  const ey = cy + 5.5 * u;
+  const fx = cx + 7.5 * u * facing;
+  const ex = (expr === "shock" || expr === "panic" ? 15.0 : 15.4) * u;
+  const ey = cy + 5.2 * u;
   const hasLashes = role === "mom" || role === "sister";
   const hasGlasses = role === "dad";
   const skin = role === "dad" ? FAMILY_PALETTE.dadSkin : role === "mom" ? FAMILY_PALETTE.momSkin : HERO_PALETTE.skin;
+  const irisCol =
+    role === "hero" ? "#6e3e24" : role === "sister" ? "#5d3f8a" : role === "mom" ? "#7a492b" : "#3f3630";
 
-  // Soft emotional cheek blush (only when laughing, touched, warm or embarrassed!)
-  if (blushAmt > 0.05) {
+  // Soft warm cheek blush (always adds gentle studio appeal, stronger on laugh/touched/warm!)
+  if (blushAmt > 0.04) {
     const g = p.g;
     g.save();
     for (const s of [-1, 1]) {
-      const [bx, by] = p.P(fx + s * (ex + 8 * u), ey + 14.5 * u);
+      const [bx, by] = p.P(fx + s * (ex + 8.5 * u), ey + 15.0 * u);
       g.beginPath();
-      g.ellipse(bx, by, 10.5 * u, 6.2 * u, 0, 0, Math.PI * 2);
-      g.fillStyle = `rgba(242, 112, 122, ${(0.36 * blushAmt).toFixed(2)})`;
+      g.ellipse(bx, by, 11.2 * u, 6.5 * u, 0, 0, Math.PI * 2);
+      g.fillStyle = `rgba(242, 108, 118, ${(0.38 * blushAmt).toFixed(2)})`;
       g.fill();
     }
     g.restore();
   }
 
-  // Subtle cute cartoon nose between eyes (adds huge charm & depth!)
-  p.arc(fx + facing * 2.5 * u, ey + 9.5 * u, 3.6 * u, 2.8 * u, 15, 165, 2.6 * u, "#a86d54");
+  // Cute sculpted cartoon nose with soft shadow!
+  p.arc(fx + facing * 3.0 * u, ey + 9.5 * u, 3.9 * u, 3.0 * u, 15, 165, 2.8 * u, "#9e634a");
 
-  // ---- EYES & EYEBROWS ----
+  // ---- STUDIO MULTI-LAYER EYES & EYEBROWS ----
   for (const s of [-1, 1]) {
     const x = fx + s * ex;
-    const by = ey - 17.5 * u;
+    const by = ey - 18.2 * u;
 
     if (blink > 0.72) {
-      // Smooth closed blink arc
-      p.arc(x, ey + 1 * u, 8.8 * u, 4.5 * u, 15, 165, lw);
+      p.arc(x, ey + 1 * u, 9.2 * u, 4.6 * u, 15, 165, lw * 1.1);
     } else if (expr === "cringe") {
-      // Tight hilarious sour squint (> <) for Dad's salty soda sip!!
+      // Bold hilarious sour squint (> <) for Dad's salty gulp!!
       p.stroke([
-        [x - s * 10 * u, ey - 7 * u],
-        [x + s * 6 * u, ey + 0.5 * u],
-        [x - s * 10 * u, ey + 7.5 * u],
-      ], lw * 1.15);
+        [x - s * 10.5 * u, ey - 7.5 * u],
+        [x + s * 6.5 * u, ey + 0.5 * u],
+        [x - s * 10.5 * u, ey + 8.0 * u],
+      ], lw * 1.25);
     } else if (expr === "laugh") {
-      // Joyful laughing ^ ^ arches
-      p.arc(x, ey + 4.5 * u, 9.5 * u, 7.5 * u, 195, 345, lw * 1.05);
+      p.arc(x, ey + 4.5 * u, 10.0 * u, 7.8 * u, 195, 345, lw * 1.15);
     } else if (expr === "grin") {
-      p.arc(x, ey + 3 * u, 8.8 * u, 6.2 * u, 200, 340, lw);
+      p.arc(x, ey + 3 * u, 9.2 * u, 6.4 * u, 200, 340, lw * 1.1);
     } else if (expr === "shock" || expr === "panic") {
-      // Big expressive cartoon sclera with tiny shaken pupils + catchlight!
-      const erx = (expr === "panic" ? 12.2 : 11.5) * u;
-      const ery = (expr === "panic" ? 13.5 : 12.5) * u;
-      p.ell(x, ey, erx, ery, WHITE, 2.8 * u);
-      const px = x + lookX * 3.8 * u;
-      const py = ey + lookY * 3.2 * u;
-      p.dot(px, py, (expr === "panic" ? 3.2 : 4.0) * u, INK);
-      p.dot(px - 1.3 * u, py - 1.3 * u, 1.3 * u, WHITE);
+      const erx = (expr === "panic" ? 12.6 : 11.8) * u;
+      const ery = (expr === "panic" ? 13.8 : 12.8) * u;
+      p.ell(x, ey, erx, ery, WHITE, 3.0 * u);
+      const px = x + lookX * 4.0 * u;
+      const py = ey + lookY * 3.4 * u;
+      // Shrunk panicked iris ring + pinpoint pupil!
+      p.dot(px, py, (expr === "panic" ? 4.4 : 5.2) * u, irisCol);
+      p.dot(px, py, (expr === "panic" ? 2.5 : 3.1) * u, INK);
+      p.dot(px - 1.5 * u, py - 1.5 * u, 1.5 * u, WHITE);
     } else if (expr === "touched") {
       // Heartwarming teary sparkling eyes for Mom!!
-      p.ell(x, ey, 10.5 * u, 11.5 * u, WHITE, 2.6 * u);
+      p.ell(x, ey, 11.0 * u, 12.2 * u, WHITE, 2.7 * u);
       const px = x + lookX * 2.5 * u;
       const py = ey + lookY * 2.0 * u;
-      p.ell(px, py + 0.5 * u, 6.5 * u, 7.8 * u, INK, 0);
-      // Big shimmering specular sparkle!
-      p.dot(px - 2.6 * u, py - 2.8 * u, 2.9 * u, WHITE);
-      p.dot(px + 2.4 * u, py + 2.6 * u, 1.6 * u, WHITE);
-      // Glistening happy tear pool at lower rim!
-      p.ell(x + s * 4.5 * u, ey + 9.2 * u, 4.2 * u, 3.0 * u, SWEAT, 1.6 * u);
+      p.ell(px, py + 0.5 * u, 7.4 * u, 8.8 * u, irisCol, 0);
+      p.ell(px, py + 0.5 * u, 4.6 * u, 5.6 * u, INK, 0);
+      p.dot(px - 2.8 * u, py - 3.0 * u, 3.2 * u, WHITE);
+      p.dot(px + 2.5 * u, py + 2.8 * u, 1.8 * u, WHITE);
+      // Thick expressive upper lid arch
+      p.arc(x, ey - 1 * u, 11.0 * u, 11.5 * u, 195, 345, 4.2 * u);
+      // Shimmering tear pool + rolling joyful teardrop!
+      p.ell(x + s * 4.2 * u, ey + 9.8 * u, 4.6 * u, 3.2 * u, SWEAT, 1.6 * u);
+      p.ell(x + s * 6.8 * u, ey + 15.8 * u, 2.8 * u, 3.8 * u, SWEAT_HI, 1.4 * u);
     } else if (expr === "idea") {
-      // Sparkling bright eureka eyes!
-      p.ell(x, ey, 10.5 * u, 11.8 * u, WHITE, 2.7 * u);
+      // Sparkling bright golden-star Eureka eyes!!
+      p.ell(x, ey, 11.0 * u, 12.4 * u, WHITE, 2.8 * u);
       const px = x + lookX * 3.0 * u;
-      const py = ey - 1.2 * u + lookY * 2.0 * u;
-      p.ell(px, py, 6.2 * u, 7.4 * u, INK, 0);
-      p.dot(px - 2.4 * u, py - 2.6 * u, 2.8 * u, WHITE);
-      p.dot(px + 2.0 * u, py + 2.2 * u, 1.3 * u, WHITE);
+      const py = ey - 1.0 * u + lookY * 2.0 * u;
+      p.ell(px, py, 7.2 * u, 8.4 * u, irisCol, 0);
+      p.ell(px, py, 4.4 * u, 5.2 * u, INK, 0);
+      // Sparkling 4-point golden-white catchlight star!
+      const spPts: P2[] = [];
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        const rr = (k % 2 === 0 ? 4.4 : 1.7) * u;
+        spPts.push([px - 1.4 * u + Math.cos(a) * rr, py - 1.8 * u + Math.sin(a) * rr]);
+      }
+      p.poly(spPts, "#fff8b8", 0);
+      p.dot(px + 2.4 * u, py + 2.8 * u, 1.5 * u, WHITE);
+      p.arc(x, ey - 1 * u, 11.0 * u, 11.8 * u, 195, 345, 4.0 * u);
     } else {
-      // Modern stylized glossy cartoon eyes (white sclera + dark iris/pupil + crisp white catchlight!)
-      const rx = 9.4 * u, ry = (expr === "stern" || expr === "smug" ? 8.2 : 10.6) * u;
+      // Studio stylized glossy cartoon eyes (white sclera + colored iris + dark pupil + dual catchlights + thick upper lash!)
+      const rx = 9.8 * u, ry = (expr === "stern" || expr === "smug" ? 8.6 : 11.2) * u;
       p.ell(x, ey, rx, ry, WHITE, 2.5 * u);
-      const px = x + lookX * 3.4 * u;
+      const px = x + lookX * 3.5 * u;
       const py = ey + lookY * 2.6 * u + (expr === "think" ? -2.2 * u : 0);
-      p.ell(px, py, 5.4 * u, 6.5 * u, INK, 0);
-      p.dot(px - 2.0 * u, py - 2.4 * u, 2.2 * u, WHITE);
+      p.ell(px, py, 6.4 * u, 7.6 * u, irisCol, 0);
+      p.ell(px, py, 3.8 * u, 4.6 * u, INK, 0);
+      p.dot(px - 2.3 * u, py - 2.6 * u, 2.5 * u, WHITE);
+      p.dot(px + 1.8 * u, py + 2.2 * u, 1.1 * u, WHITE);
+      // Bold curved upper eyelid arch for appeal!
+      p.arc(x, ey - 0.6 * u, rx, ry, 195, 345, 4.0 * u);
 
-      // Half-lid for stern / smug / determined / smooth partial blink
-      const lidDrop = Math.max(blink, expr === "stern" ? 0.42 : expr === "smug" ? 0.36 : expr === "determined" ? 0.28 : 0);
+      const lidDrop = Math.max(blink, expr === "stern" ? 0.44 : expr === "smug" ? 0.36 : expr === "determined" ? 0.28 : 0);
       if (lidDrop > 0.08) {
         const ly = ey - ry + lidDrop * ry * 1.45;
         p.poly([[x - rx - 1, ey - ry - 3], [x + rx + 1, ey - ry - 3], [x + rx + 1, ly], [x - rx - 1, ly]], skin, 0);
-        p.stroke([[x - rx, ly], [x + rx, ly]], 2.8 * u, INK);
+        p.stroke([[x - rx, ly], [x + rx, ly]], 3.2 * u, INK);
       }
     }
 
     // Feminine wing lashes on Mom & Sister
     if (hasLashes && expr !== "cringe") {
-      p.stroke([[x + s * 8.5 * u, ey - 5 * u], [x + s * 13 * u, ey - 8.5 * u]], 2.8 * u, INK);
+      p.stroke([[x + s * 8.5 * u, ey - 5.5 * u], [x + s * 13.8 * u, ey - 9.2 * u]], 3.0 * u, INK);
+      p.stroke([[x + s * 9.5 * u, ey - 1.5 * u], [x + s * 13.5 * u, ey - 3.5 * u]], 2.2 * u, INK);
     }
 
     // Expressive tapered eyebrows
     if (expr === "panic" || expr === "touched") {
-      // Worried / touched upturned inner brows
-      taper(p, [x - s * 8.5 * u, by - 4.5 * u], [x + s * 9.0 * u, by + 2.5 * u], 4.8 * u, 2.5 * u, INK);
+      taper(p, [x - s * 8.8 * u, by - 4.8 * u], [x + s * 9.2 * u, by + 2.8 * u], 5.0 * u, 2.5 * u, INK);
     } else if (expr === "shock" || expr === "idea") {
-      p.arc(x, by - 6.5 * u, 9.5 * u, 3.8 * u, 200, 340, 4.0 * u);
+      p.arc(x, by - 6.8 * u, 9.8 * u, 4.0 * u, 200, 340, 4.2 * u);
     } else if (expr === "stern" || expr === "determined" || expr === "cringe") {
-      taper(p, [x - s * 9.5 * u, by + 4.5 * u], [x + s * 9.0 * u, by - 3.5 * u], 5.4 * u, 2.8 * u, INK);
+      taper(p, [x - s * 9.8 * u, by + 4.8 * u], [x + s * 9.2 * u, by - 3.8 * u], 5.6 * u, 2.8 * u, INK);
     } else if (expr === "curious" || expr === "think" || expr === "smug") {
-      const lift = s < 0 ? -5.5 * u : 2.0 * u;
-      taper(p, [x - s * 8.5 * u, by + lift], [x + s * 8.5 * u, by + (s < 0 ? -2 * u : 0.5 * u)], 4.8 * u, 2.5 * u, INK);
+      const lift = s < 0 ? -5.8 * u : 2.2 * u;
+      taper(p, [x - s * 8.8 * u, by + lift], [x + s * 8.8 * u, by + (s < 0 ? -2 * u : 0.6 * u)], 5.0 * u, 2.5 * u, INK);
     } else {
-      taper(p, [x - s * 8.5 * u, by - 2.2 * u], [x + s * 8.5 * u, by - 3.2 * u], 4.8 * u, 2.5 * u, INK);
+      taper(p, [x - s * 8.8 * u, by - 2.2 * u], [x + s * 8.8 * u, by - 3.4 * u], 5.0 * u, 2.5 * u, INK);
     }
   }
 
   // Dad's signature round glasses (drawn cleanly over eyes!)
   if (hasGlasses) {
-    const gr = 14.5 * u;
+    const gr = 14.8 * u;
     for (const s of [-1, 1]) {
       const x = fx + s * ex;
       p.ell(x, ey, gr, gr * 0.92, "rgba(235, 248, 255, 0.24)", 3.2 * u);
-      p.stroke([[x - 7 * u, ey - 7 * u], [x - 2 * u, ey - 10 * u]], 2.2 * u, "rgba(255,255,255,0.65)");
+      p.stroke([[x - 7 * u, ey - 7 * u], [x - 2 * u, ey - 10 * u]], 2.4 * u, "rgba(255,255,255,0.72)");
     }
     p.stroke([[fx - ex + gr, ey - 1 * u], [fx + ex - gr, ey - 1 * u]], 3.2 * u, INK);
   }
 
   // ---- EXPRESSIVE MOUTH + CONTINUOUS LIP-SYNC ----
-  const mx = cx + 7 * u * facing;
-  const my = cy + 25 * u;
+  const mx = cx + 7.5 * u * facing;
+  const my = cy + 25.2 * u;
 
   const drawOpenD = (rx: number, ry: number, tongue = true, teeth = true) => {
     p.ell(mx, my - u, rx, ry, MOUTH, 0, 0, 180);
@@ -614,52 +641,50 @@ function drawFaceV2(
   };
 
   if (expr === "cringe") {
-    // Hilarious puckered squiggly sour mouth!!
+    // Hilarious puckered squiggly sour mouth + puffed cheeks!!
     p.stroke([
-      [mx - 13 * u, my + 3 * u],
-      [mx - 7 * u, my - 3 * u],
-      [mx, my + 4 * u],
-      [mx + 7 * u, my - 3 * u],
-      [mx + 13 * u, my + 3 * u],
-    ], lw * 1.1, INK);
-    // Tiny comical cheek puff lines
-    p.arc(mx - 17 * u, my + 2 * u, 4 * u, 6 * u, 110, 250, 2.5 * u);
-    p.arc(mx + 17 * u, my + 2 * u, 4 * u, 6 * u, -70, 70, 2.5 * u);
+      [mx - 14 * u, my + 3.5 * u],
+      [mx - 7.5 * u, my - 3.5 * u],
+      [mx, my + 4.5 * u],
+      [mx + 7.5 * u, my - 3.5 * u],
+      [mx + 14 * u, my + 3.5 * u],
+    ], lw * 1.18, INK);
+    p.arc(mx - 18.5 * u, my + 2 * u, 4.5 * u, 7.0 * u, 110, 250, 2.8 * u);
+    p.arc(mx + 18.5 * u, my + 2 * u, 4.5 * u, 7.0 * u, -70, 70, 2.8 * u);
   } else if (expr === "shock" || expr === "panic") {
-    const ry = (11.5 + mouthOpen * 4.5) * u;
-    const rx = (expr === "panic" ? 11.5 : 9.8) * u;
+    const ry = (11.8 + mouthOpen * 4.8) * u;
+    const rx = (expr === "panic" ? 12.0 : 10.2) * u;
     p.ell(mx, my + 3 * u, rx, ry, MOUTH, 3.4 * u);
     p.ell(mx, my + 3 * u + ry * 0.55, rx * 0.55, ry * 0.34, TONGUE, 0);
     if (expr === "panic") {
-      // Upper clenched worry teeth strip
       p.poly([[mx - rx * 0.72, my + 3 * u - ry * 0.85], [mx + rx * 0.72, my + 3 * u - ry * 0.85], [mx + rx * 0.65, my + 3 * u - ry * 0.42], [mx - rx * 0.65, my + 3 * u - ry * 0.42]], WHITE, 2 * u);
     }
   } else if (expr === "laugh") {
-    drawOpenD(16.5 * u, (11.5 + mouthOpen * 3.5) * u, true, true);
-  } else if (expr === "explain" || mouthOpen > 0.25) {
-    // Dynamic talking lip-sync mouth!
-    const ry = (5.2 + mouthOpen * 9.5) * u;
-    const rx = (9.5 + mouthOpen * 4.0) * u;
-    drawOpenD(rx, ry, mouthOpen > 0.45, true);
+    drawOpenD(16.8 * u, (11.8 + mouthOpen * 3.8) * u, true, true);
+  } else if (expr === "explain" || mouthOpen > 0.22) {
+    const ry = (5.0 + mouthOpen * 10.2) * u;
+    const rx = (9.6 + mouthOpen * 4.4) * u;
+    drawOpenD(rx, ry, mouthOpen > 0.42, true);
   } else if (expr === "grin" || expr === "idea" || expr === "touched") {
-    drawOpenD(13.5 * u, 9.2 * u, expr === "touched", true);
+    drawOpenD(13.8 * u, 9.5 * u, expr === "touched", true);
   } else if (expr === "stern") {
-    p.arc(mx, my + 7 * u, 9.5 * u, 5.5 * u, 200, 340, lw);
+    p.arc(mx, my + 7 * u, 9.8 * u, 5.5 * u, 200, 340, lw);
   } else if (expr === "think") {
     p.stroke([[mx - 6.5 * u, my + 2 * u], [mx + 7.5 * u, my - 1.5 * u]], lw);
   } else if (expr === "curious") {
-    p.ell(mx + 2 * u, my + 2 * u, 4.8 * u, 5.5 * u, MOUTH, 2.8 * u);
+    p.ell(mx + 2 * u, my + 2 * u, 5.0 * u, 5.8 * u, MOUTH, 2.8 * u);
   } else if (expr === "smug") {
-    p.arc(mx + 3 * u, my - 3 * u, 11 * u, 5.5 * u, 5, 138, lw);
+    p.arc(mx + 3 * u, my - 3 * u, 11.5 * u, 5.8 * u, 5, 138, lw);
   } else {
-    // warm / confident / determined crisp smile
-    p.arc(mx + 1 * u, my - 4 * u, 11 * u, 6.2 * u, 12, 168, lw);
+    p.arc(mx + 1 * u, my - 4 * u, 11.2 * u, 6.4 * u, 12, 168, lw);
   }
 
-  // ---- ANIMATED ANIME/CARTOON SWEAT DROP (Panic / Stress / Cringe!) ----
+  // ---- ANIMATED FLYING SWEAT BEADS (Panic / Stress / Cringe!) ----
   if (sweatAmt > 0.08) {
-    const sx = cx + (facing >= 0 ? -1 : 1) * 41 * u;
-    const sy = cy - 12 * u + (1 - sweatAmt) * 18 * u;
+    const sideDir = facing >= 0 ? -1 : 1;
+    const sx = cx + sideDir * 42 * u;
+    const slide = ((swPh * 0.45) % 1) * 14 * u;
+    const sy = cy - 14 * u + (1 - sweatAmt) * 14 * u + slide;
     const dr = 11.5 * u;
     const dropPts: P2[] = [
       [sx, sy - dr * 1.45],
@@ -671,36 +696,53 @@ function drawFaceV2(
     ];
     p.poly(dropPts, SWEAT, 3.2 * u);
     p.ell(sx - dr * 0.25, sy + dr * 0.25, dr * 0.24, dr * 0.42, SWEAT_HI, 0);
+
+    // Extra flying stress bead when super panicked/cringing!
+    if (sweatAmt > 0.72) {
+      const fPh = ((swPh * 0.7 + 0.4) % 1);
+      const bx2 = cx - sideDir * (48 + fPh * 16) * u;
+      const by2 = cy - (26 - fPh * 22) * u;
+      p.ell(bx2, by2, 5.2 * u, 7.6 * u, SWEAT, 2.4 * u);
+    }
   }
 }
 
-/** Hero's signature detailed red lightning cap (kept 100% iconic for channel brand continuity!) */
-function drawHeroCapV2(p: Pen, cx: number, hc: number, a: number, b: number, rot: number, light: number, facing: number) {
+/** Hero's signature detailed red lightning cap (with reactive capPop lift on shocks & jumps!) */
+function drawHeroCapV2(p: Pen, cx: number, hc: number, a: number, b: number, rot: number, light: number, facing: number, capPop = 0) {
   const P = HERO_PALETTE;
   const W = 2 * a, u = W / 100;
   const ow = 9.2;
-  const capTilt = rot + rad(-2.2);
-  const R = (pts: P2[]) => rotPts(pts, capTilt, cx, hc);
+  const popLift = capPop * 26;
+  const capTilt = rot + rad(-2.2 - capPop * 9 * (facing || 1));
+  const R = (pts: P2[]) => rotPts(pts.map(([x, y]) => [x, y - popLift] as P2), capTilt, cx, hc - popLift);
   const rimY = hc - 0.34 * b;
   const crownTop = hc - 1.18 * b;
   const hw = a * 1.08;
 
-  // Hair locks & stylish tuft peeking from under brim
+  // Hair locks & spiky shock tuft peeking from under brim (stays anchored to head!)
+  const RH = (pts: P2[]) => rotPts(pts, rot, cx, hc);
   for (const s of [-1, 1]) {
-    p.poly(R([
+    p.poly(RH([
       [cx + s * a * 0.86, rimY - 2], [cx + s * a * 1.05, rimY + 18],
       [cx + s * a * 0.96, rimY + 46], [cx + s * a * 0.82, rimY + 32],
     ]), P.hair, ow * 0.78);
   }
-  p.poly(R([
+  p.poly(RH([
     [cx - a * 0.72, rimY + 4], [cx - a * 0.24, rimY + 8],
     [cx - a * 0.42, rimY + 35], [cx - a * 0.56, rimY + 21], [cx - a * 0.78, rimY + 36],
   ]), P.hair, ow * 0.76);
+  if (capPop > 0.15) {
+    // Spiky hair popping underneath lifted cap!
+    p.poly(RH([
+      [cx - a * 0.65, rimY + 2], [cx - a * 0.32, rimY - 28 * capPop],
+      [cx, rimY - 6], [cx + a * 0.26, rimY - 32 * capPop], [cx + a * 0.65, rimY + 2],
+    ]), P.hair, ow * 0.72);
+  }
 
   // Soft brow shadow
   p.g.save();
-  p.path(R([[cx - a * 0.86, rimY + 2], [cx + a * 0.88, rimY + 2], [cx + a * 0.80, rimY + 22], [cx - a * 0.80, rimY + 22]]), true);
-  p.g.fillStyle = "rgba(42, 20, 36, 0.14)";
+  p.path(RH([[cx - a * 0.86, rimY + 2], [cx + a * 0.88, rimY + 2], [cx + a * 0.80, rimY + 22], [cx - a * 0.80, rimY + 22]]), true);
+  p.g.fillStyle = `rgba(42, 20, 36, ${(0.14 * (1 - capPop * 0.7)).toFixed(2)})`;
   p.g.fill();
   p.g.restore();
 
@@ -716,7 +758,7 @@ function drawHeroCapV2(p: Pen, cx: number, hc: number, a: number, b: number, rot
 
   p.clip(dome, () => {
     const sheen = R([[cx - hw * 0.65, crownTop + 26], [cx - hw * 0.18, crownTop + 14], [cx - hw * 0.28, rimY - 14], [cx - hw * 0.76, rimY - 8]]);
-    p.g.save(); p.path(sheen, true); p.g.fillStyle = "rgba(255, 224, 210, 0.20)"; p.g.fill(); p.g.restore();
+    p.g.save(); p.path(sheen, true); p.g.fillStyle = "rgba(255, 224, 210, 0.22)"; p.g.fill(); p.g.restore();
     const topBtn: P2 = [cx, crownTop + 4];
     p.stroke(R(quadCurve(topBtn, [cx - hw * 0.52, crownTop + 45], [cx - hw * 0.54, rimY + 10], 12)), 3.6, P.capSeam);
     p.stroke(R(quadCurve(topBtn, [cx + hw * 0.52, crownTop + 45], [cx + hw * 0.54, rimY + 10], 12)), 3.6, P.capSeam);
@@ -832,37 +874,93 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
           handScale: 1.02,
         };
 
-  // ==================== 1. ARTICULATED LEGS & FOOTWEAR ====================
-  const hipSpread = role === "sister" ? 28 : role === "mom" ? 26 : 32;
-  drawArticulatedLeg(p, [302 - hipSpread, cfg.hipY], -1, pose.lHip ?? -6, pose.lKnee ?? 0, pose.lFoot ?? 0, {
-    thighLen: cfg.thigh, calfLen: cfg.calf, width: cfg.legW,
-    pantsCol: cfg.pants, pantsSh: cfg.pantsSh, cuffCol: cfg.cuff,
-    shoeCol: cfg.shoe, shoeSh: cfg.shoeSh, soleCol: cfg.sole, accentCol: cfg.accent,
-    shoeScale: cfg.shoeScale, boot: cfg.boot, facing,
-  });
-  drawArticulatedLeg(p, [302 + hipSpread, cfg.hipY], 1, pose.rHip ?? 6, pose.rKnee ?? 0, pose.rFoot ?? 0, {
-    thighLen: cfg.thigh, calfLen: cfg.calf, width: cfg.legW,
-    pantsCol: cfg.pants, pantsSh: cfg.pantsSh, cuffCol: cfg.cuff,
-    shoeCol: cfg.shoe, shoeSh: cfg.shoeSh, soleCol: cfg.sole, accentCol: cfg.accent,
-    shoeScale: cfg.shoeScale, boot: cfg.boot, facing,
-  });
+  // ==================== 1. ARTICULATED LEGS, CROUCH & FOOTWEAR ====================
+  const crouch = Math.max(0, Math.min(1, pose.crouch ?? 0));
+  const dropY = crouch * 92;
+  const legScale = 1 - crouch * 0.48;
+  const hipSpread = (role === "sister" ? 28 : role === "mom" ? 26 : 32) + crouch * 12;
 
-  // ==================== 2. TORSO & ICONIC CLOTHING ====================
+  drawArticulatedLeg(
+    p,
+    [302 - hipSpread, cfg.hipY + dropY],
+    -1,
+    (pose.lHip ?? -6) - crouch * 24,
+    (pose.lKnee ?? 0) + crouch * 40,
+    pose.lFoot ?? 0,
+    {
+      thighLen: cfg.thigh * legScale, calfLen: cfg.calf * legScale, width: cfg.legW,
+      pantsCol: cfg.pants, pantsSh: cfg.pantsSh, cuffCol: cfg.cuff,
+      shoeCol: cfg.shoe, shoeSh: cfg.shoeSh, soleCol: cfg.sole, accentCol: cfg.accent,
+      shoeScale: cfg.shoeScale, boot: cfg.boot, facing,
+    }
+  );
+  drawArticulatedLeg(
+    p,
+    [302 + hipSpread, cfg.hipY + dropY],
+    1,
+    (pose.rHip ?? 6) + crouch * 24,
+    (pose.rKnee ?? 0) + crouch * 40,
+    pose.rFoot ?? 0,
+    {
+      thighLen: cfg.thigh * legScale, calfLen: cfg.calf * legScale, width: cfg.legW,
+      pantsCol: cfg.pants, pantsSh: cfg.pantsSh, cuffCol: cfg.cuff,
+      shoeCol: cfg.shoe, shoeSh: cfg.shoeSh, soleCol: cfg.sole, accentCol: cfg.accent,
+      shoeScale: cfg.shoeScale, boot: cfg.boot, facing,
+    }
+  );
+
+  // Translate upper body cleanly down during crouch squat!
+  g.save();
+  if (dropY > 0.1) g.translate(0, dropY);
+
+  // ==================== 2. TORSO, DEPTH-SORTED BACK ARM & ICONIC CLOTHING ====================
   const bodyTilt = rad(pose.bodyTilt ?? 0);
   p.rot = [bodyTilt, 302, cfg.hipY];
+  const shShift = facing * 7;
 
-  // Mom's flowing back hair drawn behind torso!
+  const drawArm = (side: -1 | 1) => {
+    const isLeft = side === -1;
+    const isRed = (isLeft && pose.handRed === "left") || (!isLeft && pose.handRed === "right");
+    drawArticulatedArm(
+      p,
+      [302 + side * cfg.shOff + shShift, cfg.shY],
+      side,
+      isLeft ? (pose.lShoulder ?? 22) : (pose.rShoulder ?? 22),
+      isLeft ? (pose.lElbow ?? 18) : (pose.rElbow ?? 18),
+      {
+        upperLen: cfg.uArm, lowerLen: cfg.lArm,
+        sleeveCol: cfg.sleeve, sleeveSh: cfg.sleeveSh, cuffCol: cfg.cuffArm,
+        skin: isRed ? "#ff5c54" : cfg.skin,
+        skinSh: isRed ? "#d62e26" : cfg.skinSh,
+        hand: isLeft ? (pose.lHand ?? "open") : (pose.rHand ?? "open"),
+        width: cfg.armW,
+        watch: role === "hero" && isLeft,
+        stripes: role === "sister" ? WHITE : undefined,
+        longSleeve: cfg.longSleeve, scale: cfg.handScale,
+      }
+    );
+  };
+
+  // True 3/4 depth sorting: draw FAR arm BEHIND torso so characters feel dimensional in motion!
+  if (facing > 0.25) drawArm(-1);
+  else if (facing < -0.25) drawArm(1);
+
+  const hairSwayRad = rad(pose.hairSway ?? 0);
+
+  // Mom's flowing back hair drawn behind torso with inertial sway!
   if (role === "mom") {
+    const swX = Math.sin(hairSwayRad) * 42;
     p.poly([
-      [182, 340], [422, 340], [438, 558], [392, 578], [212, 578], [166, 558],
+      [182, 340], [422, 340], [438 + swX, 558], [392 + swX, 578], [212 + swX, 578], [166 + swX, 558],
     ], FP.momHairSh, ol * 0.92);
   }
 
-  // Sister's high bouncy ponytail behind head/shoulders!
+  // Sister's high bouncy ponytail behind head/shoulders with dynamic swing physics!
   if (role === "sister") {
-    const pony = [
-      [388, 376], [462, 356], [492, 434], [474, 514], [424, 492], [412, 428],
-    ] as P2[];
+    const ponyBase: P2[] = [
+      [388, 376], [464, 354], [496, 434], [476, 516], [424, 492], [412, 428],
+    ];
+    const pony = hairSwayRad !== 0 ? rotPts(ponyBase, hairSwayRad, 396, 382) : ponyBase;
     p.gradFill(pony, FP.sisHair, FP.sisHairSh, light, 0.35);
     p.poly(pony, null, ol * 0.85);
     p.ell(396, 382, 16, 16, FP.sisYellow, 6);
@@ -870,138 +968,116 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
 
   // Torso contour
   const torsoPts = blobPts(302, cfg.torsoY, {
-    a: cfg.torsoA, b: cfg.torsoB, nTop: 2.0, nBot: 2.15, egg: 0.05, asym: 0, rot: 0, noise: 0.005, seed: 42,
+    a: cfg.torsoA, b: cfg.torsoB, nTop: 2.0, nBot: 2.15, egg: 0.05, asym: 0.03 * facing, rot: 0, noise: 0.005, seed: 42,
   }, 60);
 
   if (role === "hero") {
     p.gradFill(torsoPts, HP.tee, HP.teeShade, light, 0.35);
     p.clip(torsoPts, () => {
-      p.arc(302, 486, 34, 24, 15, 165, 7, HP.teeShade);
+      p.arc(302 + shShift * 0.5, 486, 34, 24, 15, 165, 7, HP.teeShade);
       p.poly([[195, 728], [410, 728], [410, 756], [195, 756]], HP.belt, 6);
-      p.poly([[282, 724], [322, 724], [322, 760], [282, 760]], HP.buckle, 5.5);
-      p.poly([[292, 732], [312, 732], [312, 752], [292, 752]], HP.belt, 3.5);
-      // Open navy denim jacket panels
-      const jL: P2[] = [[192, 468], [272, 468], [264, 748], [192, 748]];
-      const jR: P2[] = [[332, 468], [412, 468], [412, 748], [340, 748]];
+      p.poly([[282 + shShift, 724], [322 + shShift, 724], [322 + shShift, 760], [282 + shShift, 760]], HP.buckle, 5.5);
+      p.poly([[292 + shShift, 732], [312 + shShift, 732], [312 + shShift, 752], [292 + shShift, 752]], HP.belt, 3.5);
+      // Open navy denim jacket panels shifting subtly with 3/4 facing!
+      const jL: P2[] = [[192, 468], [272 + shShift, 468], [264 + shShift, 748], [192, 748]];
+      const jR: P2[] = [[332 + shShift, 468], [412, 468], [412, 748], [340 + shShift, 748]];
       p.gradFill(jL, HP.jacket, HP.jacketShade, light, 0.45);
       p.gradFill(jR, HP.jacket, HP.jacketShade, light, 0.15);
-      p.stroke([[272, 468], [264, 748]], 7, INK);
-      p.stroke([[332, 468], [340, 748]], 7, INK);
-      p.stroke([[261, 485], [253, 738]], 3.2, HP.jacketStitch);
-      p.stroke([[343, 485], [351, 738]], 3.2, HP.jacketStitch);
-      for (const [px0, px1] of [[206, 250], [354, 398]] as const) {
+      p.stroke([[272 + shShift, 468], [264 + shShift, 748]], 7, INK);
+      p.stroke([[332 + shShift, 468], [340 + shShift, 748]], 7, INK);
+      p.stroke([[261 + shShift, 485], [253 + shShift, 738]], 3.2, HP.jacketStitch);
+      p.stroke([[343 + shShift, 485], [351 + shShift, 738]], 3.2, HP.jacketStitch);
+      for (const [px0, px1] of [[206 + shShift * 0.5, 250 + shShift * 0.5], [354 + shShift * 0.5, 398 + shShift * 0.5]] as const) {
         const pm = (px0 + px1) / 2;
         p.poly([[px0, 566], [px1, 566], [px1 - 2, 616], [px0 + 2, 616]], HP.jacket, 5);
         p.poly([[px0 - 2, 566], [px1 + 2, 566], [pm, 588]], HP.jacketShade, 5);
         p.dot(pm, 580, 4.8, HP.buckle);
       }
-      for (const by of [624, 666, 704]) p.ell(254, by, 5.2, 5.2, HP.buckle, 2.5);
+      for (const by of [624, 666, 704]) p.ell(254 + shShift, by, 5.2, 5.2, HP.buckle, 2.5);
     });
     p.inkRing(torsoPts, ol, thick, 0.4);
-    p.poly([[232, 494], [274, 490], [266, 538], [234, 522]], HP.jacket, 7.5);
-    p.poly([[372, 494], [330, 490], [338, 538], [370, 522]], HP.jacket, 7.5);
+    p.poly([[232 + shShift, 494], [274 + shShift, 490], [266 + shShift, 538], [234 + shShift, 522]], HP.jacket, 7.5);
+    p.poly([[372 + shShift, 494], [330 + shShift, 490], [338 + shShift, 538], [370 + shShift, 522]], HP.jacket, 7.5);
   } else if (role === "dad") {
     p.gradFill(torsoPts, FP.dadTee, "#ddd5c4", light, 0.35);
     p.clip(torsoPts, () => {
       p.poly([[185, 712], [420, 712], [420, 744], [185, 744]], FP.dadBelt, 6);
-      p.poly([[282, 708], [322, 708], [322, 746], [282, 746]], FP.buckle, 5.5);
-      // Open forest green plaid flannel panels
-      const fL: P2[] = [[185, 448], [276, 448], [268, 720], [185, 720]];
-      const fR: P2[] = [[328, 448], [420, 448], [420, 720], [336, 720]];
+      p.poly([[282 + shShift, 708], [322 + shShift, 708], [322 + shShift, 746], [282 + shShift, 746]], FP.buckle, 5.5);
+      const fL: P2[] = [[185, 448], [276 + shShift, 448], [268 + shShift, 720], [185, 720]];
+      const fR: P2[] = [[328 + shShift, 448], [420, 448], [420, 720], [336 + shShift, 720]];
       p.gradFill(fL, FP.dadShirt, FP.dadShirtSh, light, 0.4);
       p.gradFill(fR, FP.dadShirt, FP.dadShirtSh, light, 0.15);
-      // Crisp flannel plaid grid!
       for (let gx = 205; gx <= 405; gx += 34) {
-        if (gx > 272 && gx < 332) continue;
+        if (gx > 272 + shShift && gx < 332 + shShift) continue;
         p.stroke([[gx, 452], [gx, 718]], 4.2, "rgba(224, 190, 110, 0.45)");
       }
       for (let gy = 492; gy <= 700; gy += 38) {
-        p.stroke([[188, gy], [272, gy]], 4.2, "rgba(224, 190, 110, 0.45)");
-        p.stroke([[332, gy], [418, gy]], 4.2, "rgba(224, 190, 110, 0.45)");
+        p.stroke([[188, gy], [272 + shShift, gy]], 4.2, "rgba(224, 190, 110, 0.45)");
+        p.stroke([[332 + shShift, gy], [418, gy]], 4.2, "rgba(224, 190, 110, 0.45)");
       }
-      p.stroke([[276, 448], [268, 720]], 7, INK);
-      p.stroke([[328, 448], [336, 720]], 7, INK);
+      p.stroke([[276 + shShift, 448], [268 + shShift, 720]], 7, INK);
+      p.stroke([[328 + shShift, 448], [336 + shShift, 720]], 7, INK);
     });
     p.inkRing(torsoPts, ol, thick, 0.4);
-    p.poly([[230, 474], [276, 470], [268, 518], [234, 502]], FP.dadShirt, 7.5);
-    p.poly([[374, 474], [328, 470], [336, 518], [370, 502]], FP.dadShirt, 7.5);
+    p.poly([[230 + shShift, 474], [276 + shShift, 470], [268 + shShift, 518], [234 + shShift, 502]], FP.dadShirt, 7.5);
+    p.poly([[374 + shShift, 474], [328 + shShift, 470], [336 + shShift, 518], [370 + shShift, 502]], FP.dadShirt, 7.5);
   } else if (role === "mom") {
     p.gradFill(torsoPts, FP.momBlouse, FP.momBlouseSh, light, 0.35);
     p.clip(torsoPts, () => {
-      // Gold pendant necklace!
-      p.arc(302, 484, 34, 30, 20, 160, 4, FP.momGold);
-      p.ell(302, 516, 8, 8, FP.momGold, 2.5);
-      // Warm terracotta open cardigan
-      p.gradFill([[198, 470], [276, 470], [268, 738], [198, 738]], FP.momCardi, FP.momCardiSh, light, 0.4);
-      p.gradFill([[328, 470], [406, 470], [406, 738], [336, 738]], FP.momCardi, FP.momCardiSh, light, 0.15);
-      p.stroke([[276, 470], [268, 738]], 6.5, INK);
-      p.stroke([[328, 470], [336, 738]], 6.5, INK);
+      p.arc(302 + shShift * 0.5, 484, 34, 30, 20, 160, 4, FP.momGold);
+      p.ell(302 + shShift * 0.5, 516, 8, 8, FP.momGold, 2.5);
+      p.gradFill([[198, 470], [276 + shShift, 470], [268 + shShift, 738], [198, 738]], FP.momCardi, FP.momCardiSh, light, 0.4);
+      p.gradFill([[328 + shShift, 470], [406, 470], [406, 738], [336 + shShift, 738]], FP.momCardi, FP.momCardiSh, light, 0.15);
+      p.stroke([[276 + shShift, 470], [268 + shShift, 738]], 6.5, INK);
+      p.stroke([[328 + shShift, 470], [336 + shShift, 738]], 6.5, INK);
     });
     p.inkRing(torsoPts, ol, thick, 0.4);
-    // Stylish A-line denim midi skirt!
     const skirt: P2[] = [[224, 704], [380, 704], [406, 842], [198, 842]];
     p.gradFill(skirt, FP.momSkirt, FP.momSkirtSh, light, 0.35);
-    p.stroke([[302, 708], [302, 838]], 4.5, INK);
+    p.stroke([[302 + shShift * 0.6, 708], [302 + shShift * 0.6, 838]], 4.5, INK);
     p.stroke([[202, 826], [402, 826]], 3.2, FP.momGold);
     p.poly(skirt, null, ol * 0.9);
   } else {
-    // Sister: lavender-striped tee + denim overalls with star pocket!
     p.gradFill(torsoPts, WHITE, "#ebe6f4", light, 0.3);
     p.clip(torsoPts, () => {
       for (let sy2 = 556; sy2 <= 780; sy2 += 24) {
         p.stroke([[210, sy2], [394, sy2]], 10, FP.sisTee);
       }
-      // Denim overalls bib + straps + bottom
-      p.poly([[234, 560], [260, 560], [260, 646], [234, 646]], FP.sisDenim, 5.5);
-      p.poly([[344, 560], [370, 560], [370, 646], [344, 646]], FP.sisDenim, 5.5);
+      p.poly([[234 + shShift * 0.5, 560], [260 + shShift * 0.5, 560], [260 + shShift * 0.5, 646], [234 + shShift * 0.5, 646]], FP.sisDenim, 5.5);
+      p.poly([[344 + shShift * 0.5, 560], [370 + shShift * 0.5, 560], [370 + shShift * 0.5, 646], [344 + shShift * 0.5, 646]], FP.sisDenim, 5.5);
       p.gradFill([[210, 628], [394, 628], [394, 796], [210, 796]], FP.sisDenim, FP.sisDenimSh, light, 0.35);
       p.stroke([[210, 628], [394, 628]], 6.5, INK);
-      // Center pocket with golden star!
-      p.poly([[264, 668], [340, 668], [336, 734], [268, 734]], FP.sisDenim, 5.5);
-      p.stroke([[270, 675], [334, 675]], 2.5, FP.sisStitch);
-      // Star emblem
+      p.poly([[264 + shShift, 668], [340 + shShift, 668], [336 + shShift, 734], [268 + shShift, 734]], FP.sisDenim, 5.5);
+      p.stroke([[270 + shShift, 675], [334 + shShift, 675]], 2.5, FP.sisStitch);
       const starPts: P2[] = [];
       for (let i = 0; i < 10; i++) {
         const a = -Math.PI / 2 + (i * Math.PI) / 5;
         const r = i % 2 === 0 ? 22 : 9.5;
-        starPts.push([302 + Math.cos(a) * r, 702 + Math.sin(a) * r]);
+        starPts.push([302 + shShift + Math.cos(a) * r, 702 + Math.sin(a) * r]);
       }
       p.poly(starPts, FP.sisYellow, 3.5);
-      // Brass overall buttons
-      p.ell(247, 634, 7.5, 7.5, FP.sisYellow, 3);
-      p.ell(357, 634, 7.5, 7.5, FP.sisYellow, 3);
+      p.ell(247 + shShift * 0.5, 634, 7.5, 7.5, FP.sisYellow, 3);
+      p.ell(357 + shShift * 0.5, 634, 7.5, 7.5, FP.sisYellow, 3);
     });
     p.inkRing(torsoPts, ol, thick, 0.4);
   }
 
-  // ==================== 3. ARTICULATED ARMS & REAL HANDS ====================
-  drawArticulatedArm(p, [302 - cfg.shOff, cfg.shY], -1, pose.lShoulder ?? 22, pose.lElbow ?? 18, {
-    upperLen: cfg.uArm, lowerLen: cfg.lArm,
-    sleeveCol: cfg.sleeve, sleeveSh: cfg.sleeveSh, cuffCol: cfg.cuffArm,
-    skin: cfg.skin, skinSh: cfg.skinSh,
-    hand: pose.lHand ?? "open", width: cfg.armW,
-    watch: role === "hero",
-    stripes: role === "sister" ? WHITE : undefined,
-    longSleeve: cfg.longSleeve, scale: cfg.handScale,
-  });
-  drawArticulatedArm(p, [302 + cfg.shOff, cfg.shY], 1, pose.rShoulder ?? 22, pose.rElbow ?? 18, {
-    upperLen: cfg.uArm, lowerLen: cfg.lArm,
-    sleeveCol: cfg.sleeve, sleeveSh: cfg.sleeveSh, cuffCol: cfg.cuffArm,
-    skin: cfg.skin, skinSh: cfg.skinSh,
-    hand: pose.rHand ?? "open", width: cfg.armW,
-    watch: false,
-    stripes: role === "sister" ? WHITE : undefined,
-    longSleeve: cfg.longSleeve, scale: cfg.handScale,
-  });
+  // ==================== 3. FRONT ARTICULATED ARM(S) ====================
+  if (facing > 0.25) {
+    drawArm(1);
+  } else if (facing < -0.25) {
+    drawArm(-1);
+  } else {
+    drawArm(-1);
+    drawArm(1);
+  }
 
   // ==================== 4. SHADED NECK, EARS, HEAD, FACE & HAIR/CAP ====================
-  // Subtle shaded neck connecting torso to head cleanly!
   p.poly([
     [282, cfg.hy + cfg.hb - 18], [322, cfg.hy + cfg.hb - 18],
     [324, cfg.hy + cfg.hb + 26], [280, cfg.hy + cfg.hb + 26],
   ], cfg.skinSh, 7);
 
-  // Apply expressive independent head tilt!
   const headTilt = bodyTilt + rad(pose.headTilt ?? 0);
   p.rot = [headTilt, cfg.hx, cfg.hy + cfg.hb * 0.65];
 
@@ -1011,7 +1087,6 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
     const earY = cfg.hy + 10;
     p.ell(earX, earY, 19, 24, cfg.skin, 7.5);
     p.arc(earX - s * 3, earY + 1, 9, 12, s > 0 ? -70 : 110, s > 0 ? 70 : 250, 3.8, "#a87058");
-    // Mom's signature gold hoop earrings!
     if (role === "mom") {
       p.ell(earX + s * 4, earY + 24, 15, 16, null, 6.5, 0, 360, 0);
       p.g.save();
@@ -1025,21 +1100,35 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
   // Head bean superellipse
   const H = headBlob(cfg.ha * 0.9, cfg.hb * 1.04, facing || 1);
   H.a = cfg.ha; H.b = cfg.hb; H.nTop = 1.78; H.nBot = 2.26; H.egg = -0.10;
-  H.asym = 0.04 * (facing || 1); H.rot = 0; H.noise = 0.004;
+  H.asym = 0.045 * (facing || 1); H.rot = 0; H.noise = 0.004;
   const hp = blobPts(cfg.hx, cfg.hy, H, 68);
   p.shadedFill(hp, cfg.skin, cfg.skinSh, light, H.a, 0.42, 0.98, 1.24);
+
+  // Hilarious lime-green nauseous tint clipped cleanly onto head when Dad takes his salty gulp!!
+  const greenAmt = Math.max(0, Math.min(1, pose.tintGreen ?? 0));
+  if (greenAmt > 0.05) {
+    p.clip(hp, () => {
+      p.g.save();
+      const [gx, gy] = p.P(cfg.hx, cfg.hy - cfg.hb * 0.25);
+      const gr = p.g.createRadialGradient(gx, gy, 15, gx, gy, cfg.ha * 1.35);
+      gr.addColorStop(0, `rgba(148, 214, 72, ${(0.58 * greenAmt).toFixed(2)})`);
+      gr.addColorStop(1, `rgba(92, 168, 56, ${(0.34 * greenAmt).toFixed(2)})`);
+      p.g.fillStyle = gr;
+      p.g.fillRect(0, 0, 600, 1000);
+      p.g.restore();
+    });
+  }
 
   // Dad's full warm beard clipped seamlessly onto his chin!
   if (role === "dad") {
     p.clip(hp, () => {
       p.ell(cfg.hx, cfg.hy + cfg.hb * 0.68, cfg.ha * 1.02, cfg.hb * 0.72, FP.dadHair, 6);
-      // Warm mouth opening cutout inside beard
-      p.ell(cfg.hx + facing * 7, cfg.hy + 28, 38, 25, cfg.skin, 0);
+      p.ell(cfg.hx + facing * 7, cfg.hy + 28, 38, 25, greenAmt > 0.2 ? "#b6d884" : cfg.skin, 0);
     });
   }
   p.inkRing(hp, ol * 1.0, thick, 0.44);
 
-  // Draw super-expressive Face V2!
+  // Draw super-expressive Face V3!
   drawFaceV2(p, cfg.hx, cfg.hy, 2 * H.a, role, pose);
 
   // Hair / Cap per family member (full outer dome arcs ensure zero skin ever peeks above hair!)
@@ -1053,9 +1142,8 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
   };
 
   if (role === "hero") {
-    drawHeroCapV2(p, cfg.hx, cfg.hy, H.a, H.b, 0, light, facing);
+    drawHeroCapV2(p, cfg.hx, cfg.hy, H.a, H.b, 0, light, facing, pose.capPop ?? 0);
   } else if (role === "dad") {
-    // Dad's full handsome combed brown hair dome with distinguished silver temples
     const dHair: P2[] = [
       ...domeArc(H.a * 1.11, H.b * 1.16, Math.PI * 1.01, Math.PI * 1.99, 24),
       [cfg.hx + H.a * 0.96, cfg.hy - 18],
@@ -1066,12 +1154,10 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
     ];
     p.gradFill(dHair, FP.dadHair, "#32221c", light, 0.32);
     p.poly(dHair, null, ol * 0.88);
-    // Subtle light hair part sweep & silver temples
     p.stroke([[cfg.hx - H.a * 0.35, cfg.hy - H.b * 0.92], [cfg.hx + H.a * 0.25, cfg.hy - H.b * 0.72]], 4.2, "rgba(255,235,210,0.16)");
     p.stroke([[cfg.hx - H.a * 0.95, cfg.hy - 14], [cfg.hx - H.a * 0.78, cfg.hy - 30]], 6.5, FP.dadGray);
     p.stroke([[cfg.hx + H.a * 0.95, cfg.hy - 14], [cfg.hx + H.a * 0.78, cfg.hy - 30]], 6.5, FP.dadGray);
   } else if (role === "mom") {
-    // Mom's lush layered chestnut dome, side framing locks & parted bangs
     const mHair: P2[] = [
       [cfg.hx - H.a * 1.08, cfg.hy + 34],
       ...domeArc(H.a * 1.13, H.b * 1.16, Math.PI * 1.00, Math.PI * 2.00, 24),
@@ -1084,7 +1170,6 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
     p.gradFill(mHair, FP.momHair, FP.momHairSh, light, 0.35);
     p.poly(mHair, null, ol * 0.88);
   } else {
-    // Sister's full dark-chestnut hair dome + cute bangs + golden star hairclip!
     const sHair: P2[] = [
       ...domeArc(H.a * 1.11, H.b * 1.15, Math.PI * 1.01, Math.PI * 1.99, 24),
       [cfg.hx + H.a * 0.94, cfg.hy - 18],
@@ -1096,7 +1181,6 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
     ];
     p.gradFill(sHair, FP.sisHair, FP.sisHairSh, light, 0.3);
     p.poly(sHair, null, ol * 0.88);
-    // Signature yellow star hairclip!
     const stPts: P2[] = [];
     for (let i = 0; i < 10; i++) {
       const a = -Math.PI / 2 + (i * Math.PI) / 5;
@@ -1110,7 +1194,6 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
   if ((pose.sparkle ?? 0) > 0.15) {
     const sp = pose.sparkle!;
     if (pose.expr === "cringe" || pose.expr === "panic") {
-      // Comic shock/cringe jagged stress lines around head!
       for (const s of [-1, 1]) {
         const bx = cfg.hx + s * (cfg.ha + 36);
         const by = cfg.hy - 58;
@@ -1118,7 +1201,6 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
         p.stroke([[bx + s * 8, by + 26], [bx + s * 36 * sp, by + 18 * sp]], 6, INK);
       }
     } else {
-      // Bright yellow 4-point sparkles for Idea / Touched!
       for (const [sx2, sy2, r2] of [
         [cfg.hx - cfg.ha - 36, cfg.hy - 72, 24 * sp],
         [cfg.hx + cfg.ha + 34, cfg.hy - 54, 18 * sp],
@@ -1135,15 +1217,18 @@ export function drawFamilyV2(p: Pen, role: CastRole, pose: RigPoseV2 = {}) {
   }
 
   p.rot = null;
-  g.restore();
+  g.restore(); // crouch translate restore
+  g.restore(); // squash/stretch restore
 }
 
-/** Upgraded Caramel Dog V2 with smooth wagging tail, bouncy ears, 4-leg stride & expressive reactions! */
+/** Upgraded Caramel Dog V3 with smooth wagging tail + blur arcs, bouncy ears, 4-leg stride & guilty lifted paw! */
 export type DogOptsV2 = {
   expr?: "happy" | "guilty" | "excited" | "bark" | "curious";
   walkPhase?: number;  // continuous radians; undefined = seated
   tailPhase?: number;  // continuous wag phase
+  tailBlur?: boolean;  // cute comic motion arcs when tail wags fast!
   earBounce?: number;  // -1..+1 ear bounce
+  guiltyPaw?: number;  // 0..1 awkwardly lifted front paw!
   headTilt?: number;   // deg
   squashY?: number;
   light?: number;
@@ -1158,8 +1243,9 @@ export function drawDogV2(p: Pen, opts: DogOptsV2 = {}) {
   const expr = opts.expr ?? "happy";
   const isWalk = opts.walkPhase !== undefined;
   const wp = opts.walkPhase ?? 0;
-  const wag = Math.sin(opts.tailPhase ?? 0) * 0.55;
+  const wag = Math.sin(opts.tailPhase ?? 0) * 0.58;
   const earB = (opts.earBounce ?? 0) * 14;
+  const gPaw = Math.max(0, Math.min(1, opts.guiltyPaw ?? 0));
 
   p.g.save();
   const sy = opts.squashY ?? 1;
@@ -1169,8 +1255,12 @@ export function drawDogV2(p: Pen, opts: DogOptsV2 = {}) {
     p.g.translate(-302, -975);
   }
 
-  // Smooth wagging tail!
-  const tailTip: P2 = [455 + Math.sin(wag) * 34, 695 + Math.cos(wag) * 20];
+  // Smooth wagging tail + energetic cartoon motion arcs!
+  const tailTip: P2 = [455 + Math.sin(wag) * 38, 695 + Math.cos(wag) * 22];
+  if (opts.tailBlur) {
+    p.arc(445, 706, 56, 36, -65, -5, 4.5, "rgba(36,23,38,0.45)");
+    p.arc(452, 718, 42, 26, -55, 10, 3.5, "rgba(36,23,38,0.32)");
+  }
   p.line([[375, 795], [422, 752], tailTip], fur, 24, true);
   p.dot(tailTip[0], tailTip[1], 14, belly);
 
@@ -1198,7 +1288,7 @@ export function drawDogV2(p: Pen, opts: DogOptsV2 = {}) {
   });
   p.inkRing(bodyPts, ol, thick, 0.42);
 
-  // Front legs
+  // Front legs (with awkward guilty lifted paw when caught red-handed!)
   if (isWalk) {
     const s1 = Math.sin(wp + Math.PI * 0.5) * 38;
     const s2 = Math.sin(wp + Math.PI * 1.5) * 38;
@@ -1207,9 +1297,11 @@ export function drawDogV2(p: Pen, opts: DogOptsV2 = {}) {
     drawLimbSegment(p, [332, 855], [332 + s2, 956 - Math.max(0, Math.cos(wp + Math.PI * 1.5)) * 14], 24, 18, fur, furSh, 7);
     p.ell(326 + s2, 962 - Math.max(0, Math.cos(wp + Math.PI * 1.5)) * 14, 22, 13, belly, 6.5);
   } else {
-    drawLimbSegment(p, [252, 855], [244, 955], 24, 19, fur, furSh, 7);
+    const pawX = 244 - gPaw * 46;
+    const pawY = 955 - gPaw * 62;
+    drawLimbSegment(p, [252, 855], [pawX, pawY], 24, 19, fur, furSh, 7);
     drawLimbSegment(p, [298, 855], [302, 955], 24, 19, fur, furSh, 7);
-    p.ell(236, 962, 24, 14, belly, 7);
+    p.ell(pawX - 8, pawY + 6, 24, 14, belly, 7);
     p.ell(296, 962, 24, 14, belly, 7);
   }
 

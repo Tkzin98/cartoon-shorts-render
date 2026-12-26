@@ -184,7 +184,7 @@ export class Ep02Cast {
     const fxCard = (tex: THREE.Texture, w: number, h: number) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide })
       );
       m.layers.set(NOINK); m.renderOrder = 6; m.visible = false;
       this.root.add(m);

@@ -141,6 +141,7 @@ export type PartyRoomRig = {
   clockMin: THREE.Mesh;
   clockSec: THREE.Mesh;
   confetti: { mesh: THREE.Mesh; vx: number; vy: number; vz: number; rx: number; ry: number }[];
+  sunbeams: THREE.Mesh[];
   ceilingLight: THREE.PointLight;
 };
 
@@ -154,6 +155,120 @@ function mistTex(): THREE.Texture {
     g.fillStyle = gr;
     g.fillRect(0, 0, 128, 128);
   });
+}
+
+/** Soft diagonal warm golden sunbeam gradient texture */
+function sunbeamTex(): THREE.Texture {
+  return ctex("ep2Sunbeam", 256, 512, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 512);
+    gr.addColorStop(0.0, "rgba(255, 242, 195, 0.0)");
+    gr.addColorStop(0.14, "rgba(255, 238, 178, 0.55)");
+    gr.addColorStop(0.65, "rgba(255, 226, 150, 0.22)");
+    gr.addColorStop(1.0, "rgba(255, 220, 140, 0.0)");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 256, 512);
+    // Feather horizontal edges smoothly
+    g.globalCompositeOperation = "destination-in";
+    const gh = g.createLinearGradient(0, 0, 256, 0);
+    gh.addColorStop(0.0, "rgba(255,255,255,0)");
+    gh.addColorStop(0.22, "rgba(255,255,255,1)");
+    gh.addColorStop(0.78, "rgba(255,255,255,1)");
+    gh.addColorStop(1.0, "rgba(255,255,255,0)");
+    g.fillStyle = gh;
+    g.fillRect(0, 0, 256, 512);
+    g.globalCompositeOperation = "source-over";
+  });
+}
+
+/** Crisp festive "PARABÉNS!" wall banner with colorful pennants & stars */
+function bannerTex(): THREE.Texture {
+  return ctex("ep2Banner", 768, 192, (g) => {
+    g.clearRect(0, 0, 768, 192);
+    // Curved ribbon backdrop
+    g.fillStyle = "#e84a5f";
+    g.strokeStyle = "#241726";
+    g.lineWidth = 10;
+    g.lineJoin = "round";
+    g.beginPath();
+    g.roundRect(24, 30, 720, 128, 28);
+    g.fill();
+    g.stroke();
+
+    // Inner golden stitch border
+    g.strokeStyle = "#ffd23f";
+    g.lineWidth = 6;
+    g.setLineDash([16, 10]);
+    g.beginPath();
+    g.roundRect(42, 46, 684, 96, 18);
+    g.stroke();
+    g.setLineDash([]);
+
+    // Decorative golden stars on both ends
+    const drawStar = (cx: number, cy: number, r: number) => {
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const rr = i % 2 === 0 ? r : r * 0.45;
+        if (i === 0) g.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+        else g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+      }
+      g.closePath();
+      g.fillStyle = "#ffd23f"; g.fill();
+      g.strokeStyle = "#241726"; g.lineWidth = 5; g.stroke();
+    };
+    drawStar(92, 94, 28);
+    drawStar(676, 94, 28);
+
+    // Crisp cartoon "PARABÉNS!" title
+    g.font = "900 78px DejaVu Sans, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.strokeStyle = "#241726";
+    g.lineWidth = 16;
+    g.strokeText("PARABÉNS!", 384, 98);
+    g.fillStyle = "#fff8dc";
+    g.fillText("PARABÉNS!", 384, 98);
+  });
+}
+
+/** Cute 3D Potted Cartoon Monstera/Indoor Plant for warm lived-in corners */
+function makePottedPlant(key: string, scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.16, 0.34, 14),
+    solid("ep2Pot_" + key, "#d16b47")
+  );
+  pot.position.y = 0.17; pot.castShadow = true; pot.receiveShadow = true;
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.245, 0.23, 0.06, 14),
+    solid("ep2PotR_" + key, "#df7b56")
+  );
+  rim.position.y = 0.34;
+  const soil = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.20, 0.20, 0.03, 12),
+    solid("ep2Soil_" + key, "#593b2a")
+  );
+  soil.position.y = 0.35;
+  g.add(pot, rim, soil);
+
+  const leafMat1 = solid("ep2Leaf1_" + key, "#3fa65d");
+  const leafMat2 = solid("ep2Leaf2_" + key, "#2d8247");
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + 0.3;
+    const h = 0.28 + (i % 3) * 0.14;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, h, 6), leafMat2);
+    stem.position.set(Math.cos(a) * 0.08, 0.35 + h * 0.45, Math.sin(a) * 0.08);
+    stem.rotation.z = -Math.cos(a) * 0.36;
+    stem.rotation.x = Math.sin(a) * 0.36;
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), i % 2 === 0 ? leafMat1 : leafMat2);
+    leaf.scale.set(1.0, 0.18, 1.38);
+    leaf.position.set(Math.cos(a) * 0.22, 0.36 + h * 0.88, Math.sin(a) * 0.22);
+    leaf.rotation.set(Math.sin(a) * 0.55, -a, -Math.cos(a) * 0.55);
+    leaf.castShadow = true;
+    g.add(stem, leaf);
+  }
+  g.scale.setScalar(scale);
+  return g;
 }
 
 export function makePartyRoom(kit: Kit): PartyRoomRig {
@@ -201,13 +316,16 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
   rightWall.position.set(7.2, 2.25, 0.2); rightWall.receiveShadow = true;
   group.add(leftWall, rightWall);
 
-  const wain = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.05, 0.06), wallLower);
-  wain.position.set(0.2, 0.525, -4.06);
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.08, 0.09), trimW);
-  rail.position.set(0.4, 1.08, -4.05);
+  const wain = new THREE.Mesh(new THREE.BoxGeometry(7.54, 1.05, 0.06), wallLower);
+  wain.position.set(-0.13, 0.525, -4.06);
+  // Split chair-rail cleanly around front entry doorway (x = 3.64..5.16) so open door is 100% unobstructed!
+  const railL = new THREE.Mesh(new THREE.BoxGeometry(10.04, 0.08, 0.09), trimW);
+  railL.position.set(-1.38, 1.08, -4.05);
+  const railR = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.08, 0.09), trimW);
+  railR.position.set(6.18, 1.08, -4.05);
   const crown = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.14, 0.14), trimW);
   crown.position.set(0.4, 4.42, -4.04);
-  group.add(wain, rail, crown);
+  group.add(wain, railL, railR, crown);
 
   // ==================== 2. BAY WINDOW + EXTERIOR TREES & CURTAINS ====================
   const winFrameT = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.28), trimW); winFrameT.position.set(1.0, 3.22, -4.14);
@@ -286,6 +404,50 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
   const fArch = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 8, 16, Math.PI), chrome);
   fArch.position.set(-1.45, 1.32, -3.75); fArch.rotation.y = Math.PI / 2;
   group.add(sinkBasin, fBase, fArch);
+
+  // Lived-in gourmet kitchen appliances: retro chrome toaster + pastel mint kettle + floating spice shelf!
+  const toaster = new THREE.Group();
+  toaster.position.set(-3.42, 1.00, -3.62);
+  const tBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.20, 0.18), metal("#e6edf5", 130));
+  tBody.position.y = 0.10; tBody.castShadow = true;
+  const toast1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 0.03), solid("ep2Toast", "#df9a4c"));
+  toast1.position.set(-0.04, 0.22, -0.03);
+  const toast2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 0.03), solid("ep2Toast2", "#d48d3e"));
+  toast2.position.set(0.04, 0.21, 0.03);
+  toaster.add(tBody, toast1, toast2);
+  group.add(toaster);
+
+  const kettle = new THREE.Group();
+  kettle.position.set(-2.62, 1.00, -3.60);
+  const kBody = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.145, 0.22, 16), solid("ep2Kettle", "#6ec9b8"));
+  kBody.position.y = 0.11; kBody.castShadow = true;
+  const kLid = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), chrome);
+  kLid.position.y = 0.22;
+  const kHandle = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.018, 6, 12, Math.PI), solid("ep2KHand", "#2b2530"));
+  kHandle.position.set(0, 0.23, 0);
+  kettle.add(kBody, kLid, kHandle);
+  group.add(kettle);
+
+  // Wooden backsplash shelf with 4 colorful spice jars & 2 ceramic mugs!
+  const kShelf = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.055, 0.24), woodShelf);
+  kShelf.position.set(-2.72, 2.02, -3.94); kShelf.castShadow = true;
+  group.add(kShelf);
+  const spiceCols = ["#e84a5f", "#ffd23f", "#58b868", "#f28c38"];
+  spiceCols.forEach((hex, idx) => {
+    const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.16, 10), solid("ep2Jar" + idx, hex));
+    jar.position.set(-3.55 + idx * 0.22, 2.13, -3.92); jar.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.035, 10), chrome);
+    cap.position.set(-3.55 + idx * 0.22, 2.22, -3.92);
+    group.add(jar, cap);
+  });
+  for (let m = 0; m < 2; m++) {
+    const mug = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.062, 0.056, 0.14, 12),
+      solid("ep2Mug" + m, m === 0 ? "#4cc3f0" : "#ff8fab")
+    );
+    mug.position.set(-2.22 + m * 0.26, 2.12, -3.92); mug.castShadow = true;
+    group.add(mug);
+  }
 
   const uCab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.92, 0.48), cabBlue);
   uCab.position.set(-2.35, 2.98, -3.82); uCab.castShadow = true;
@@ -381,10 +543,13 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
   }
   const islShelf = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.045, 0.64), woodShelf);
   islShelf.position.y = 0.16; islShelf.receiveShadow = true;
-  island.add(islTop, islApron, islShelf);
+  // Cute folded red kitchen towel on right edge of island!
+  const towel = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.025, 0.34), solid("ep2Towel", "#e85d56"));
+  towel.position.set(0.50, 0.73, 0.14); towel.rotation.y = 0.18;
+  island.add(islTop, islApron, islShelf, towel);
   group.add(island);
 
-  // ==================== 5. FESTIVE PARTY LIVING ROOM (SLEEK CAKE TABLE, FLOOR GIFTS, SOFA, PORTRAIT, CLOCK!) ====================
+  // ==================== 5. FESTIVE PARTY LIVING ROOM (SLEEK CAKE TABLE, FLOOR GIFTS, PLANTS, BANNER!) ====================
   // Sleek Waist-High Party Table (x = 2.65, z = -1.68, top y = 0.72m!) so family faces & arms stay 100% clear!
   const pTable = new THREE.Group();
   pTable.position.set(2.65, 0, -1.68);
@@ -393,6 +558,19 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
   const runner = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.10, 0.34), solid("ep2Runner", "#e85d56"));
   runner.position.y = 0.68;
   pTable.add(cloth, runner);
+
+  // Festive stacked pastel party plates & folded napkins on table right edge
+  for (let p = 0; p < 3; p++) {
+    const plt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.13, 0.11, 0.018, 16),
+      solid("ep2Plt" + p, p === 2 ? "#ffd23f" : p === 1 ? "#4cc3f0" : "#ff8fab")
+    );
+    plt.position.set(0.50, 0.73 + p * 0.022, 0.12);
+    pTable.add(plt);
+  }
+  const napkin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.015, 0.14), solid("ep2Napk", "#64c973"));
+  napkin.position.set(-0.52, 0.73, -0.18); napkin.rotation.y = 0.45;
+  pTable.add(napkin);
 
   // Hero 3D Two-Tier Birthday Cake centered cleanly on the Party Table (y = 0.72m)!
   const cakeRig = makeBirthdayCake(0.92);
@@ -406,6 +584,13 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
   pTable.add(g1, g2, g3);
   group.add(pTable);
 
+  // Lush Potted Monstera Indoor Plants flanking the bay window & entry wall!
+  const plant1 = makePottedPlant("win", 1.15);
+  plant1.position.set(-0.22, 0, -3.42);
+  const plant2 = makePottedPlant("door", 1.25);
+  plant2.position.set(5.65, 0, -3.55);
+  group.add(plant1, plant2);
+
   // Canonical Family Sofa + Bookshelf + Floor Lamp framing the right living room!
   const sofa = makeSofa();
   sofa.position.set(5.4, 0, 0.65); sofa.rotation.y = -Math.PI / 2;
@@ -417,10 +602,19 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
 
   // Framed Family Portrait hanging on wall between window and door!
   const frame = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.74, 0.06), solid("ep2Frame", "#8a5a36"));
-  frame.position.set(2.98, 2.38, -4.05);
+  frame.position.set(2.98, 2.32, -4.05);
   const canvasMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.60), new THREE.MeshBasicMaterial({ map: paintingTex() }));
-  canvasMesh.position.set(2.98, 2.38, -4.015); canvasMesh.layers.set(NOINK);
+  canvasMesh.position.set(2.98, 2.32, -4.015); canvasMesh.layers.set(NOINK);
   group.add(frame, canvasMesh);
+
+  // Festive "PARABÉNS!" Party Wall Banner placed cleanly right of curtain drape above portrait & door!
+  const bannerMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.78, 0.44),
+    new THREE.MeshBasicMaterial({ map: bannerTex(), alphaTest: 0.45, side: THREE.DoubleSide })
+  );
+  bannerMesh.position.set(3.42, 3.16, -3.72);
+  bannerMesh.layers.set(NOINK);
+  group.add(bannerMesh);
 
   // Animated 3D Kitchen Wall Clock (x = -0.95, y = 3.12, z = -4.05 — ticking down 5 minutes!)
   const clockGrp = new THREE.Group();
@@ -446,7 +640,33 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
   clockGrp.add(cRim, cFace, clockMin, clockSec);
   group.add(clockGrp);
 
-  // ==================== 6. PARTY BUNTING, FLOATING HELIUM BALLOONS, FAIRY LIGHTS & CONFETTI! ====================
+  // ==================== 6. PARTY BUNTING, FLOATING HELIUM BALLOONS, SUNBEAMS, FAIRY LIGHTS & 72 CONFETTI! ====================
+  // Warm golden volumetric sunbeams streaming diagonally through the bay window!
+  const sbTex = sunbeamTex();
+  const sunbeams: THREE.Mesh[] = [];
+  for (const [sx, sy, sz, rotZ, w, h] of [
+    [0.55, 1.55, -2.55, 0.24, 1.55, 4.4],
+    [1.45, 1.60, -2.65, 0.20, 1.35, 4.2],
+  ] as const) {
+    const sb = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({
+        map: sbTex,
+        transparent: true,
+        opacity: 0.20,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      })
+    );
+    sb.position.set(sx, sy, sz);
+    sb.rotation.set(-0.42, 0.12, rotZ);
+    sb.layers.set(NOINK);
+    sb.renderOrder = 3;
+    group.add(sb);
+    sunbeams.push(sb);
+  }
+
   // Festive triangular pennant bunting strung across ceiling!
   const buntCols = ["#e84a5f", "#ffd23f", "#4cc3f0", "#64c973", "#a86de8", "#f28c38"];
   const buntStrings: [THREE.Vector3, THREE.Vector3][] = [
@@ -481,18 +701,18 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
     fairyBulbs.push(b);
   }
 
-  // 10 Glossy 3D Floating Helium Balloons bobbing near the ceiling!
+  // 10 Glossy 3D Floating Helium Balloons bobbing near the ceiling (framed clear of PARABÉNS banner!)
   const balloonSpecs: [number, number, number, string][] = [
     [-3.1, 2.75, -2.5, "#e84a5f"],
     [-2.5, 3.05, -2.7, "#ffd23f"],
     [0.1, 2.95, -2.6, "#4cc3f0"],
-    [1.6, 2.85, -2.2, "#a86de8"],
-    [2.1, 3.15, -2.4, "#64c973"],
-    [3.5, 2.90, -2.6, "#f28c38"],
-    [4.2, 3.10, -2.2, "#e84a5f"],
-    [4.6, 2.75, -1.6, "#ffd23f"],
-    [1.4, 2.78, -0.4, "#4cc3f0"],
-    [3.9, 2.82, -0.3, "#ff7aa2"],
+    [1.35, 2.85, -2.2, "#a86de8"],
+    [1.92, 3.12, -2.4, "#64c973"],
+    [4.45, 2.92, -2.5, "#f28c38"],
+    [4.85, 3.12, -2.1, "#e84a5f"],
+    [5.10, 2.75, -1.5, "#ffd23f"],
+    [1.35, 2.78, -0.4, "#4cc3f0"],
+    [4.15, 2.82, -0.3, "#ff7aa2"],
   ];
   const balloons: PartyRoomRig["balloons"] = [];
   balloonSpecs.forEach(([bx, by, bz, hex], idx) => {
@@ -510,24 +730,25 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
     balloons.push({ mesh: bg, baseY: by, phase: idx * 0.9 });
   });
 
-  // 42 Colorful Celebratory 3D Confetti Pieces (hidden until "SURPRESA!" burst!)
+  // 72 Vibrant Celebratory 3D Confetti Ribbons (lush lens-filling burst on "SURPRESA!")
   const confetti: PartyRoomRig["confetti"] = [];
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 72; i++) {
+    const isRibbon = i % 3 === 0;
     const cm = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.095, 0.055),
+      new THREE.PlaneGeometry(isRibbon ? 0.14 : 0.095, isRibbon ? 0.045 : 0.068),
       new THREE.MeshBasicMaterial({ color: buntCols[i % buntCols.length], side: THREE.DoubleSide })
     );
     cm.layers.set(NOINK);
     cm.visible = false;
     group.add(cm);
-    const a = (i / 42) * Math.PI * 2;
+    const a = (i / 72) * Math.PI * 2 + (i % 7) * 0.13;
     confetti.push({
       mesh: cm,
-      vx: Math.cos(a) * (1.2 + (i % 5) * 0.45),
-      vy: 1.8 + (i % 4) * 0.55,
-      vz: Math.sin(a) * (0.9 + (i % 3) * 0.4),
-      rx: 0.14 + (i % 5) * 0.05,
-      ry: 0.18 + (i % 4) * 0.06,
+      vx: Math.cos(a) * (0.85 + (i % 6) * 0.44),
+      vy: 1.55 + (i % 5) * 0.56,
+      vz: Math.sin(a) * (0.85 + (i % 4) * 0.42),
+      rx: 0.14 + (i % 5) * 0.06,
+      ry: 0.16 + (i % 4) * 0.07,
     });
   }
 
@@ -548,6 +769,7 @@ export function makePartyRoom(kit: Kit): PartyRoomRig {
     clockMin,
     clockSec,
     confetti,
+    sunbeams,
     ceilingLight,
   };
 }
